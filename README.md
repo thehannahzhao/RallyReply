@@ -2,7 +2,24 @@
 
 An independent tennis replay experiment inspired by [OpenAI’s Astra demonstration](https://openai.com/index/introducing-gpt-6-3-astra/). One video, a yellow trail, a rotatable perspective projection, an overhead bounce map and six sound lanes.
 
-## Replay your own rally
+## Quick start · local analysis for US$0 in API fees
+
+Download [the ZIP](https://github.com/thehannahzhao/RallyReply/archive/refs/heads/main.zip), extract and double-click index.html in Chrome. Or run these commands with Git and Python 3 installed and visit http://127.0.0.1:8000
+
+```sh
+git clone https://github.com/thehannahzhao/RallyReply.git
+cd RallyReply
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+1. Choose a short video (maximum 60 seconds, 150 MB). Use a fixed centred camera behind the baseline with all four doubles corners in view.
+2. Pause on a clear frame. Under the player click **Mark court**, then click far left, far right, near right and near left in the video.
+3. Enter camera height and distance behind the baseline in metres. Click **Analyse locally**, then play. Save JSON to reuse with the same clip via **Load analysis**.
+4. Review the overlay before sharing. Repeat with a clearer clip if it follows clothing or court signs.
+
+Local mode samples at 20 Hz and scores moving yellow pixels. It projects through a calibrated court plane using the camera position. Vertical reversals suggest possible bounces. Height assumes a 4.9 m/s vertical launch, capped at 1.225 m even when no bounce is detected. Treat 3D as illustrative only. Audio peaks mark sudden changes, including background noise. Use the optional workflow below for semantic sound labels and chapters. No footage leaves the browser in local mode.
+
+## Optional Astra workflow
 
 1. Download the repository ZIP, extract it and open index.html in a modern browser. No install, server or API key. Choose a short MP4 with audio, ideally 10–20 seconds from a stationary camera showing both baselines.
 2. Choose **Get Astra prompt**. Copy the highlighted text and attach the exact clip in a video-capable Astra chat. Only upload footage you have permission to share. Keep private recordings out of this public repo.
@@ -11,7 +28,7 @@ An independent tennis replay experiment inspired by [OpenAI’s Astra demonstrat
 
 ## How it works
 
-Astra is asked to estimate positions and identify sounds. This HTML, JavaScript and Canvas player uses video time to interpolate samples up to 350 ms apart and project metre coordinates onto a regulation court. It cannot infer positions from a video alone. A single camera leaves depth ambiguous. Treat heights and bounces as estimates, unsuitable for line calls. Missing detections, blur and camera movement can invalidate a track.
+In the optional workflow Astra is asked to estimate positions and identify sounds. This HTML, JavaScript and Canvas player uses video time to interpolate samples up to 350 ms apart and project metre coordinates onto a regulation court. A single camera leaves depth ambiguous. Treat heights and bounces as estimates, unsuitable for line calls. Missing detections, blur and camera movement can invalidate a track.
 
 Example format for testing only (use a clip longer than one second)
 
