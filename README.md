@@ -2,6 +2,8 @@
 
 An independent tennis replay experiment inspired by [OpenAI’s Astra demonstration](https://openai.com/index/introducing-gpt-6-3-astra/). One video, a yellow trail, a rotatable perspective projection, an overhead bounce map and six sound lanes.
 
+[Run automatic analysis with the Astra API](#astra-api) · Requires paid API access.
+
 ## Quick start · manual tracing for US$0 in API fees
 
 Download [the ZIP](https://github.com/thehannahzhao/RallyReply/archive/refs/heads/main.zip), extract and double-click index.html in Chrome. Or run these commands with Git and Python 3 installed and visit http://127.0.0.1:8000
@@ -53,3 +55,21 @@ Points contain seconds, normalised image u and v from top left, then x right, y 
 ## Cost per usable rally
 
 Local playback has zero API spend. A ChatGPT plan may cost money. For an API experiment log actual input, cached input, output, retries and any separate media charges. At launch rates, 10,000 uncached input and 5,000 output tokens would cost US$0.28 before extras. This is illustrative. The published US$0.26 LVBench figure is per benchmark answer. Divide total spend plus valued review time by the number of replays passing review.
+
+## Astra API
+
+1. Install Python 3.11+ and download or clone this repository. Open a terminal inside the folder containing analyze.py. Use python3 on Mac or py on Windows if needed.
+2. Run `python -m pip install requests` then `python -m unittest`.
+3. Copy one short, fixed, landscape H.264 MP4 with clear audio to this folder as hannah.mp4. Keep court lines visible. Only use footage you have permission to upload. The recording goes to OpenAI. The script requests file deletion afterward and sets store=false. Storage policies may still apply.
+4. Use an API account with GPT-6.3 Astra video access and billing. Set OPENAI_API_KEY in the same shell. In bash use `read -rs -p "Key: " OPENAI_API_KEY; export OPENAI_API_KEY`. In PowerShell 7 use `$env:OPENAI_API_KEY = Read-Host -MaskInput "Key"`. Never commit keys.
+5. Run `python analyze.py hannah.mp4`. This can incur charges. Keep the terminal open. If interrupted after upload, check Files in your OpenAI dashboard. A timeout can still incur costs.
+6. Open replay.html in Chrome and select that same MP4. Press play. Click event buttons to seek. Compare hits to the soundtrack and bounces to court contact. If local file playback is restricted, serve only replay.html from a separate folder with python -m http.server 8000 --bind 127.0.0.1 and visit http://127.0.0.1:8000/replay.html.
+7. receipt.json contains the raw response, usage and elapsed seconds. Keep it private. Repeating the command in this directory with the same clip reuses the receipt. For another clip run the script from another working directory using its full path. Invalid JSON or missing estimates may require inspecting the receipt. Moving it aside and rerunning incurs another request.
+
+### Verification and cost
+Synthetic tests cover rate arithmetic, invalid timestamps and HTML escaping. Live API and real footage accuracy remain unverified. Check notes, compare visible bounces and hits manually, count misses and log review time. The center strap reference subtracts 0.914 m from ball center height and ignores net curvature and ball radius. Never use for line calls.
+
+[Standard pricing](https://developers.openai.com/api/docs/models/gpt-6.3-astra) assumed in USD per million tokens for input / cached input / output is 8 / 0.40 / 40, or 16 / 0.80 / 60 above 272k input. Verify rates and reconcile all attempts with billing. Reads can repeat. Separate storage, taxes, retries, local compute and review time are outside the script estimate.
+
+
+The script also writes `rally.json` for import into the original `index.html` player. It converts the court direction and sound durations automatically. Keep generated files private.

@@ -1,0 +1,124 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Rally / 01</title>
+<style>
+body{background:#0b1517;color:#eef5ee;font:16px system-ui;margin:5vw auto;width:min(1150px,94vw)}
+header,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+h1{font-size:clamp(32px,5vw,64px);letter-spacing:-.05em;margin:12px 0}
+small,b{color:#d4fc70;letter-spacing:2px}p{color:#adc2c4}main{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+section,aside{position:relative;background:#173339;border-radius:16px;overflow:hidden}
+section{display:grid;place-items:center;background:black}figure{position:relative;margin:0;width:100%}
+video,canvas{width:100%;display:block}#trail{position:absolute;inset:0;pointer-events:none}
+span{position:absolute;left:12px;top:12px;font-size:13px;background:#081516bd;padding:6px 12px;border-radius:24px}
+button,label{background:#243b3d;color:white;border:none;padding:10px 16px;border-radius:24px;cursor:pointer;margin:4px}
+label{background:#d4fc70;color:#122225}button:hover{background:#416267}
+@media(max-width:750px){main{display:block}aside{margin-top:10px}}
+
+#events{border-block:1px solid #345054;padding:18px 0;margin-bottom:16px}
+.row{display:grid;grid-template-columns:120px 1fr;align-items:center;height:32px;color:#bfd0d0;font-size:14px}
+.track{position:relative;height:1px;background:#375056;margin-right:10px}
+.track:after{content:"";position:absolute;left:var(--cursor,0%);height:32px;top:-16px;width:1px;background:white;pointer-events:none}
+.mark{position:absolute;transform:translate(-5px,-50%);padding:0;margin:0;min-width:10px;height:10px}
+.mark:hover{outline:2px solid white}
+#rotate{position:absolute;right:8px;bottom:6px}
+</style>
+<small>01 &nbsp; / &nbsp; SINGLE CAMERA STUDY</small>
+<header><h1>Rally replay</h1><label>Choose original MP4<input id="file" type="file" accept="video/mp4" hidden></label></header>
+<p id="info">Run analyze.py first, then open replay.html.</p>
+<main><section><figure><video controls playsinline></video><canvas id="trail"></canvas></figure></section>
+<div><aside><canvas width="800" height="450"></canvas><span>Perspective</span><div id="rotate"><button aria-label="Rotate left">↶</button><button aria-label="Rotate right">↷</button></div></aside>
+<aside style="margin-top:10px"><canvas width="800" height="450"></canvas><span>Overhead</span></aside></div></main>
+<footer><p id="estimate"></p><button id="toggle">Trail on</button></footer>
+<strong>Audio timeline</strong> · Select a mark to replay a sound
+<div id="events"></div><div id="chapters">Jump to </div><p id="notes"></p>
+<script>
+const data=/*DATA*/null;
+const $=s=>document.querySelector(s), video=$('video'), [trail,side,topView]=document.querySelectorAll('canvas');
+let show=true;
+if(data){
+ $('#info').textContent='Astra estimates   /   $'+data.usd.toFixed(4)+' estimated API cost   /   Select the analyzed clip';
+ $('#notes').textContent=data.notes||'';
+ for(const [t,title] of data.chapters||[]){
+   const button=document.createElement('button');
+   button.textContent='▶ '+t.toFixed(2)+'s  '+title;
+   button.onclick=()=>playFrom(t);
+   $('#chapters').append(button);
+ }
+}
+let stopAt=Infinity, angle=0;
+document.querySelectorAll('#rotate button').forEach((b,i)=>b.onclick=()=>angle+=(i?1:-1)*Math.PI/12);
+function playFrom(t,end=Infinity){
+ if(!video.duration)return $('#file').click();
+ stopAt=end;video.currentTime=t;video.play();
+}
+video.onloadedmetadata=()=>{
+ const duration=video.duration;
+ $('#events').replaceChildren();
+ const sounds=data.sounds||[];
+ const lanes={hit:['Racket hits','#b7ee77'],bounce:['Bounces','#ffb05c'],squeak:['Shoe squeaks','#65c8f7'],grunt:['Player grunts','#c393ff'],crowd:['Crowd','#fa8399'],commentary:['Commentary','#52dfc7']};
+ for(const [kind,[name,color]] of Object.entries(lanes)){
+   const row=document.createElement('div'),track=document.createElement('div');
+   row.className='row';track.className='track';row.append(name,track);$('#events').append(row);
+   for(const [t,end,k] of sounds){
+     if(k!==kind||t>duration)continue;
+     const button=document.createElement('button');
+     button.className='mark';button.title=name+' '+t.toFixed(2)+'s';
+     button.setAttribute('aria-label',button.title);
+     Object.assign(button.style,{background:color,left:100*t/duration+'%',width:100*(Math.min(end,duration)-t)/duration+'%'});
+     button.onclick=()=>playFrom(Math.max(0,t-.28),end+.45);
+     track.append(button);
+   }
+ }
+ if(!sounds.length)$('#events').append('No audio events returned.');
+};
+video.onpause=()=>stopAt=Infinity;
+$('#file').onchange=async e=>{
+ const f=e.target.files[0];if(!data||!f)return;
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
+ if(hash!==data.digest)return alert('Choose the same file used for analysis.');
+ video.src=URL.createObjectURL(f);
+};
+$('#toggle').onclick=e=>{show=!show;e.target.textContent=show?'Trail on':'Trail off'};
+function draw(canvas,mode,t,points){
+ const c=canvas.getContext('2d'), w=canvas.width,h=canvas.height;
+ c.clearRect(0,0,w,h);
+ function proj(x,y,z=0){const a=angle+.54, X=x*Math.cos(a)+y*Math.sin(a), Y=y*Math.cos(a)-x*Math.sin(a);
+ return mode===1?[400+X*26,235+Y*14-z*26]:[400+x*16,225+y*16]}
+ function pos([s,u,v,x,y,z]){return mode?proj(x,y,z):[u*w,v*h]}
+ function line(a,b,col='#c3dae0',width=2){c.beginPath();c.moveTo(...a);c.lineTo(...b);c.strokeStyle=col;c.lineWidth=width;c.stroke()}
+ function dot(a,r){c.fillStyle='#dcff67';c.beginPath();c.arc(...a,r,0,7);c.fill()}
+ if(mode){
+ c.beginPath();for(const [x,y] of [[-5.485,-11.885],[5.485,-11.885],[5.485,11.885],[-5.485,11.885]])c.lineTo(...proj(x,y));
+ c.fillStyle='#425f92';c.fill();
+ for(let x of [-5.485,-4.115,0,4.115,5.485]){let y=x?11.885:6.4;line(proj(x,-y),proj(x,y))}
+ for(let y of [-11.885,-6.4,6.4,11.885]){let x=Math.abs(y)>10?5.485:4.115;line(proj(-x,y),proj(x,y))}
+ for(let i=0;i<=10;i++)line(proj(-6,0,i*.0914),proj(6,0,i*.0914),i===10?'white':'#13232a',3)
+ }
+ let prev;
+ for(const p of points){
+ if(p[0]>t)break;
+ if(mode===2&&p[6]==='bounce')dot(pos(p),7);
+ if(show&&prev&&p[0]-prev[0]<.21&&(mode||t-p[0]<.35))line(pos(prev),pos(p),'#dcff67',mode?4:w/500);
+ prev=p;
+ }
+ if(prev&&t-prev[0]<.16&&show){
+   let current=pos(prev);
+   const next=points[points.indexOf(prev)+1];
+   if(next&&next[0]-prev[0]<.21){
+     const ratio=(t-prev[0])/(next[0]-prev[0]),end=pos(next);
+     current=current.map((v,i)=>v+(end[i]-v)*ratio);
+     line(pos(prev),current,'#dcff67',mode?4:w/500);
+   }
+   dot(current,mode?8:w/230);
+ }
+}
+function loop(){
+ const t=video.currentTime, points=data?.points||[];
+ if(video.videoWidth&&trail.width!==video.videoWidth){trail.width=video.videoWidth;trail.height=video.videoHeight}
+ if(t>=stopAt){stopAt=Infinity;video.pause()}
+ if(video.duration)$('#events').style.setProperty('--cursor',100*t/video.duration+'%');
+ const net=points.filter(p=>p[6]==='net'&&p[0]<=t).pop();
+ $('#estimate').textContent=net?'Last crossing · '+(net[5]-.914).toFixed(2)+' m relative to center strap height (estimate)':'Net crossing pending';
+ [trail,side,topView].forEach((a,i)=>draw(a,i,t,points));requestAnimationFrame(loop)
+}
+loop()
+</script>
