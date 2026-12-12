@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RallyReply · Index AI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1011;color:#f4f6f3;font:15px/1.5 system-ui}main{max-width:1280px;margin:auto;padding:3vw}header,.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #344040;padding-bottom:20px}strong{font-size:21px;letter-spacing:-1px}em{color:#dfff65;font-style:normal}small{letter-spacing:2px;color:#b6c0bb}h1{font-size:clamp(26px,4vw,48px);letter-spacing:-.045em;margin:28px 0 0}p,summary{color:#a8b6b5}p{margin:6px 0 20px}button,label,select{font:inherit;color:inherit;border:1px solid #415051;border-radius:24px;background:#192223;padding:8px 15px;cursor:pointer}button:hover,label:hover{border-color:#dfff65}label:first-child,#play{background:#dbff68;color:#101b15}section{display:grid;grid-template-columns:2.03fr 1fr;gap:10px}figure{margin:0;position:relative;border-radius:12px;overflow:hidden;background:#142d34;aspect-ratio:16/9}figure:first-child{grid-row:span 2;background:#111a1c}canvas,video{width:100%;height:100%;position:absolute;inset:0}video{object-fit:contain}figcaption,aside{position:absolute;top:10px;left:10px;background:#081113cd;padding:5px 12px;border-radius:18px;pointer-events:none}aside{top:auto;bottom:8px;left:auto;right:8px;padding:0;pointer-events:auto}aside button{padding:4px 10px}#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:radial-gradient(ellipse at center,#203539,transparent);pointer-events:none}#seek{flex:1;min-width:90px;accent-color:#dcff64}.bar{margin:16px 0}time{font-variant-numeric:tabular-nums}article,details{border-top:1px solid #364142;padding:16px 0}summary{cursor:pointer}.row{display:grid;grid-template-columns:115px auto;color:#acb6b6;font-size:14px;line-height:28px}.track{position:relative;background:linear-gradient(transparent 48%,#394748 48% 52%,transparent 52%)}.track:after{content:'';position:absolute;left:var(--pos,0%);height:100%;width:1px;background:#fff9;pointer-events:none}.track button{position:absolute;top:9px;padding:0;height:10px;min-width:10px;border:none;transform:translateX(-5px)}textarea{background:#101719;color:white;width:100%;height:140px}input[type=number]{width:72px;padding:8px}#msg{color:#dcff64} @media(max-width:760px){section{grid-template-columns:1fr 1fr}figure:first-child{grid-column:span 2}figcaption{font-size:11px;top:3px;left:3px}button,label{font-size:13px;padding:6px 10px}}
+</style>
+<main>
+<header><strong><em>◉</em> RallyReply</strong><small>INDEX AI &nbsp; / &nbsp; TENNIS</small></header>
+<h1>Reconstructing a tennis rally</h1>
+<p id="status">One camera · Three synchronised views · Estimated 3D trajectory</p>
+<div class="bar"><label>Choose video<input hidden id="file" type="file" accept="video/*"></label><label>Load analysis<input hidden id="json" type="file" accept=".json"></label><button id="guide">Get Astra prompt</button><span id="msg" role="status"></span></div>
+<section>
+<figure><video playsinline id="v"></video><canvas id="overlay"></canvas><div id="empty"><strong>Choose a rally to begin</strong>Use a short, fixed shot from behind the baseline.</div><figcaption>Original video</figcaption></figure>
+<figure><canvas id="side"></canvas><figcaption>Perspective</figcaption><aside><button id="left" aria-label="Rotate left">↶</button><button id="right" aria-label="Rotate right">↷</button></aside></figure>
+<figure><canvas id="topview"></canvas><figcaption>Overhead</figcaption></figure>
+</section>
+<div class="bar"><button id="play">▶ Play</button><input aria-label="Time" type="range" id="seek" value="0" step=".001" max="1"><time id="clock">0.00 / 0.00 s</time><button id="sound">Audio on</button><button id="trail">Ball path on</button></div>
+<article><b>Audio timeline</b> &nbsp; Select a mark to replay a sound.<div id="rows"></div><div class="bar" id="jump"></div></article>
+<details id="edit"><summary>Analyse your clip or correct the tracking data</summary>
+<p>Attach the same video to a video-capable Astra chat and paste this prompt. Save its response as JSON or paste it below. The player runs locally. Sending footage to Astra is a separate upload.</p>
+<textarea readonly id="prompt">Analyse the attached tennis rally using both picture and sound. Return only valid JSON with keys points, events, chapters. Each is an array. Use seconds from the start of this exact clip. Each points entry is [seconds,u,v,x,y,z] with u,v the ball centre as fractions 0 to 1 from image left and top. Estimate x,y,z in metres relative to court centre, x positive right, y positive toward far baseline, z height above ground. Calibrate using doubles sidelines x=±5.485, baselines y=±11.885, service lines y=±6.40, net centre height 0.914. Use motion and audio to locate hits and bounces, allowing for sound delay. Sample at least every 0.1s during visible flight, include contacts, apexes and ground bounces at z=0. Leave gaps for lost tracks. Each events entry is [seconds,type,durationSeconds] using only hit, bounce, squeak, grunt, crowd, commentary. Include only sounds you hear. Each chapters entry is [seconds,shortTitle] for up to three distinct exchanges or moments. Sort all arrays by time. Omit uncertain observations. Do not invent data.</textarea>
+<textarea id="data" placeholder="Paste analysis JSON here"></textarea><button id="apply">Apply changes</button></details>
+</main>
+<script>
+const $=id=>document.getElementById(id), video=$('v')
+const types=['hit','bounce','squeak','grunt','crowd','commentary']
+let points=[], angle=.58, show=true, stopAt=Infinity
+function message(s){$('msg').textContent=s}
+$('guide').onclick=()=>{
+ $('edit').open=true
+ $('prompt').select()
+ $('edit').scrollIntoView()
+}
+$('file').onchange=e=>{
+ const f=e.target.files[0]
+ if(!f)return
+ URL.revokeObjectURL(video.src)
+ video.src=URL.createObjectURL(f)
+ points=[]; stopAt=Infinity; $('data').value=''; $('json').value=''
+ timeline([],[]);message('Loading…')
+}
+video.onerror=()=>message('Cannot decode this file. Try H.264 MP4.')
+video.onloadedmetadata=()=>{
+ $('empty').style.display='none'
+ $('seek').max=video.duration
+ const scale=video.videoWidth/video.videoHeight/(16/9)
+ Object.assign($("overlay").style,{width:100*Math.min(scale,1)+"%",height:100*Math.min(1/scale,1)+"%",margin:"auto"})
+ $('status').textContent=$('file').files[0].name+' · Estimated trajectory'
+ message('Load analysis for this clip')
+ draw()
+}
+$('json').onchange=async e=>{
+ if(e.target.files[0]){
+ $('data').value=await e.target.files[0].text()
+ applyData()
+ }
+}
+$('apply').onclick=applyData
+function applyData(){
+ if(!Number.isFinite(video.duration))return message('Choose a video first')
+ try{
+ const {points:p,events,chapters}=JSON.parse($('data').value)
+ const valid=(a,test)=>Array.isArray(a)&&a.every(r=>Array.isArray(r)&&Number.isFinite(r[0])&&r[0]>=0&&r[0]<=video.duration+.01&&test(r))
+ if(!valid(p,r=>r.length===6&&r.every(Number.isFinite)&&r.slice(1,3).every(n=>n>=0&&n<=1)&&r[5]>=0)||
+ !valid(events,r=>types.includes(r[1])&&Number.isFinite(r[2])&&r[2]>=0)||
+ !valid(chapters,r=>typeof r[1]==='string'))throw Error()
+ p.sort((a,b)=>a[0]-b[0])
+ if(p.some((r,i)=>i&&r[0]===p[i-1][0]))throw Error()
+ points=p;timeline(events,chapters);draw()
+ message(p.length+' positions · '+events.length+' sounds')
+ $('edit').open=false
+ }catch{message('Check JSON format, timestamps and coordinates');$('edit').open=true}
+}
+function timeline(events,chapters){
+ $('rows').replaceChildren()
+ types.forEach((type,i)=>{
+ const row=document.createElement('div'),track=document.createElement('div')
+ row.className='row';track.className='track'
+ row.textContent=['Racket hits','Bounces','Shoe squeaks','Player grunts','Crowd','Commentary'][i]
+ row.append(track);$('rows').append(row)
+ for(const [t,k,d] of events)if(k===type){
+ const b=document.createElement('button')
+ b.title=k+' '+t+'s'
+ b.style.left=t/video.duration*100+'%'
+ b.style.width=Math.min(d,video.duration-t)/video.duration*100+'%'
+ b.style.background=['#b4dc69','#ffa456','#63c8ef','#b89afa','#fc889f','#5bd0be'][i]
+ b.onclick=()=>{stopAt=t+d+.55;video.currentTime=Math.max(0,t-.25);video.play()}
+ track.append(b)
+ }
+ })
+ $('jump').textContent=chapters.length?'Jump to':''
+ for(const [t,title] of chapters){
+ const b=document.createElement('button')
+ b.textContent='▶ '+t.toFixed(2)+'s  '+title
+ b.onclick=()=>{stopAt=Infinity;video.currentTime=t;video.play()}
+ $('jump').append(b)
+ }
+}
+function frame(id){
+ const c=$(id)
+ c.width=1200;c.height=675
+ const ctx=c.getContext('2d')
+ ctx.lineJoin='round';ctx.lineCap='round'
+ return ctx
+}
+function line(c,pts,color,w,fill){
+ if(!pts.length)return
+ c.beginPath()
+ for(const p of pts)c.lineTo(...p)
+ if(fill){c.fillStyle=fill;c.fill()}
+ c.strokeStyle=color;c.lineWidth=w;c.stroke()
+}
+function dot(c,p,r,color){
+ c.fillStyle=color;c.beginPath();c.arc(...p,r,0,Math.PI*2);c.fill()
+}
+function path(c,project,t){
+ if(!show)return
+ let prev,segment=[]
+ for(const p of points){
+ if(prev&&p[0]-prev[0]>.35)segment=[]
+ if(p[0]>t){
+ if(prev&&segment.length){
+ const f=(t-prev[0])/(p[0]-prev[0])
+ segment.push(project(prev.map((x,i)=>x+f*(p[i]-x))))
+ }
+ break
+ }
+ if(p[0]>=t-.5)segment.push(project(p))
+ prev=p
+ }
+ if(!prev||t-prev[0]>.1&&t>points.at(-1)[0])return
+ if(!segment.length)return
+ line(c,segment,'#ffff73',4)
+ dot(c,segment.at(-1),8,'#ffff73')
+}
+function court(id,t){
+ const c=frame(id),flat=id==='topview',a=flat?0:angle
+ const P=(x,y,z=0)=>{
+ const u=x*Math.cos(a)-y*Math.sin(a),v=x*Math.sin(a)+y*Math.cos(a)
+ const s=flat?22:37/(1+v/53)
+ return [600+s*u,flat?338-s*v:290-s*(v*.46+z*.89)]
+ }
+ const L=(arr,fill,color='#dfeef4')=>line(c,arr.map(p=>P(...p)),color,2,fill)
+ const rect=(x,y)=>[[-x,-y],[x,-y],[x,y],[-x,y],[-x,-y]]
+ L(rect(8.5,17),'#2c5154','#2c5154')
+ L(rect(5.485,11.885),'#526693')
+ L(rect(4.115,11.885));L(rect(4.115,6.4));L([[0,-6.4],[0,6.4]])
+ L([[-6.4,0],[-6.4,0,1.07],[0,0,.914],[6.4,0,1.07],[6.4,0]],'#132432cc')
+ if(show)for(const p of points)if(p[0]<=t&&p[5]===0)dot(c,P(p[3],p[4]),6,'#ffa456')
+ path(c,p=>P(...p.slice(3)),t)
+}
+function draw(){
+ const t=video.currentTime,d=video.duration||0
+ if(t>=stopAt){stopAt=Infinity;video.pause()}
+ $('seek').value=t;$('clock').textContent=t.toFixed(2)+' / '+d.toFixed(2)+' s'
+ $('rows').style.setProperty('--pos',100*t/(d||1)+'%')
+ path(frame('overlay'),p=>[1200*p[1],675*p[2]],t)
+ court('side',t);court('topview',t)
+}
+function tick(){draw();if(!video.paused)requestAnimationFrame(tick)}
+video.onplay=()=>{$('play').textContent='Ⅱ Pause';tick()}
+video.onpause=()=>{$('play').textContent='▶ Play';draw()}
+video.onseeked=draw
+$('play').onclick=()=>{stopAt=Infinity;if(video.src)video.paused?video.play():video.pause();else $('file').click()}
+$('seek').oninput=e=>{stopAt=Infinity;if(video.src)video.currentTime=+e.target.value}
+$('sound').onclick=()=>{$('sound').textContent=(video.muted=!video.muted)?'Audio off':'Audio on'}
+$('trail').onclick=()=>{$('trail').textContent=(show=!show)?'Ball path on':'Ball path off';draw()}
+$('left').onclick=()=>{angle-=.35;draw()}
+$('right').onclick=()=>{angle+=.35;draw()}
+timeline([],[]);draw()
+</script>
+</html>
