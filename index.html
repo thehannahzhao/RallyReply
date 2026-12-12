@@ -17,6 +17,13 @@
 <figure><canvas id="topview"></canvas><figcaption>Overhead</figcaption></figure>
 </section>
 <div class="bar"><button id="play">▶ Play</button><input aria-label="Time" type="range" id="seek" value="0" step=".001" max="1"><time id="clock">0.00 / 0.00 s</time><button id="sound">Audio on</button><button id="trail">Ball path on</button></div>
+<details id="local" open>
+<summary>Local analysis · US$0 API cost</summary>
+<p>Use a steady, centred camera behind the baseline and a visible yellow ball. Pause on a clear frame and mark the four doubles corners. The estimated height assumes a fixed bounce speed. Audio peaks are unclassified.</p>
+<div class="bar"><button id="mark">Mark court</button><button id="scan">Analyse locally</button><button id="save">Save JSON</button></div>
+Camera height (m) <input id="height" type="number" min="0.5" value="3" step=".1"> Behind baseline (m) <input id="depth" type="number" min="1" value="5">
+<p id="progress" role="status"></p>
+</details>
 <article><b>Audio timeline</b> &nbsp; Select a mark to replay a sound.<div id="rows"></div><div class="bar" id="jump"></div></article>
 <details id="edit"><summary>Analyse your clip or correct the tracking data</summary>
 <p>Attach the same video to a video-capable Astra chat and paste this prompt. Save its response as JSON or paste it below. The player runs locally. Sending footage to Astra is a separate upload.</p>
@@ -25,7 +32,7 @@
 </main>
 <script>
 const $=id=>document.getElementById(id), video=$('v')
-const types=['hit','bounce','squeak','grunt','crowd','commentary']
+const types=['hit','bounce','squeak','grunt','crowd','commentary','peak']
 let points=[], angle=.58, show=true, stopAt=Infinity
 function message(s){$('msg').textContent=s}
 $('guide').onclick=()=>{
@@ -37,7 +44,7 @@ $('file').onchange=e=>{
  const f=e.target.files[0]
  if(!f)return
  URL.revokeObjectURL(video.src)
- video.src=URL.createObjectURL(f)
+ corners=[];marking=false;hint('');video.src=URL.createObjectURL(f)
  points=[]; stopAt=Infinity; $('data').value=''; $('json').value=''
  timeline([],[]);message('Loading…')
 }
@@ -48,7 +55,7 @@ video.onloadedmetadata=()=>{
  const scale=video.videoWidth/video.videoHeight/(16/9)
  Object.assign($("overlay").style,{width:100*Math.min(scale,1)+"%",height:100*Math.min(1/scale,1)+"%",margin:"auto"})
  $('status').textContent=$('file').files[0].name+' · Estimated trajectory'
- message('Load analysis for this clip')
+ message('Mark court or load analysis')
  draw()
 }
 $('json').onchange=async e=>{
@@ -78,14 +85,14 @@ function timeline(events,chapters){
  types.forEach((type,i)=>{
  const row=document.createElement('div'),track=document.createElement('div')
  row.className='row';track.className='track'
- row.textContent=['Racket hits','Bounces','Shoe squeaks','Player grunts','Crowd','Commentary'][i]
+ row.textContent=['Racket hits','Bounces','Shoe squeaks','Player grunts','Crowd','Commentary','Audio peaks'][i]
  row.append(track);$('rows').append(row)
  for(const [t,k,d] of events)if(k===type){
  const b=document.createElement('button')
  b.title=k+' '+t+'s'
  b.style.left=t/video.duration*100+'%'
  b.style.width=Math.min(d,video.duration-t)/video.duration*100+'%'
- b.style.background=['#b4dc69','#ffa456','#63c8ef','#b89afa','#fc889f','#5bd0be'][i]
+ b.style.background=['#b4dc69','#ffa456','#63c8ef','#b89afa','#fc889f','#5bd0be','#f4e47a'][i]
  b.onclick=()=>{stopAt=t+d+.55;video.currentTime=Math.max(0,t-.25);video.play()}
  track.append(b)
  }
@@ -157,6 +164,7 @@ function draw(){
  $('seek').value=t;$('clock').textContent=t.toFixed(2)+' / '+d.toFixed(2)+' s'
  $('rows').style.setProperty('--pos',100*t/(d||1)+'%')
  path(frame('overlay'),p=>[1200*p[1],675*p[2]],t)
+ if(marking)for(const [u,v] of corners)dot($('overlay').getContext('2d'),[1200*u,675*v],10,'#fff')
  court('side',t);court('topview',t)
 }
 function tick(){draw();if(!video.paused)requestAnimationFrame(tick)}
@@ -169,6 +177,126 @@ $('sound').onclick=()=>{$('sound').textContent=(video.muted=!video.muted)?'Audio
 $('trail').onclick=()=>{$('trail').textContent=(show=!show)?'Ball path on':'Ball path off';draw()}
 $('left').onclick=()=>{angle-=.35;draw()}
 $('right').onclick=()=>{angle+=.35;draw()}
+// Calibration maps normalised pixels onto the court plane via a homography.
+let corners=[], marking=false
+const hint=s=>{$('progress').textContent=s;if(marking)message(s)}
+const labels=['far left','far right','near right','near left']
+$('mark').onclick=()=>{
+ if(!video.videoWidth)return hint('Choose a video first.')
+ video.pause();$('overlay').scrollIntoView({block:'center'});corners=[];marking=true;draw();hint('Click far left doubles corner in the original video.')
+}
+$('overlay').onclick=e=>{
+ if(!marking)return
+ const r=e.target.getBoundingClientRect()
+ corners.push([e.offsetX/r.width,e.offsetY/r.height])
+ marking=corners.length<4;if(!marking)message('Court marked · Analyse locally below')
+ draw()
+ hint(marking?'Click '+labels[corners.length]+' doubles corner.':'Court marked. Check camera measurements and select Analyse locally.')
+}
+function groundMap(){
+ const rows=[]
+ corners.forEach(([u,v],i)=>{
+ const x=[-1,1,1,-1][i]*5.485,y=i<2?11.885:-11.885
+ rows.push([u,v,1,0,0,0,-u*x,-v*x,x],[0,0,0,u,v,1,-u*y,-v*y,y])
+ })
+ for(let j=0;j<8;j++){
+ let k=j
+ for(let i=j+1;i<8;i++)if(Math.abs(rows[i][j])>Math.abs(rows[k][j]))k=i
+ ;[rows[j],rows[k]]=[rows[k],rows[j]]
+ const d=rows[j][j]
+ if(Math.abs(d)<1e-9)throw Error('Mark four distinct corners.')
+ rows[j]=rows[j].map(n=>n/d)
+ for(let i=0;i<8;i++)if(i!==j)rows[i]=rows[i].map((n,m)=>n-rows[j][m]*rows[i][j])
+ }
+ const [a,b,c,d,e,f,g,h]=rows.map(r=>r[8])
+ return (u,v)=>[(a*u+b*v+c)/(g*u+h*v+1),(d*u+e*v+f)/(g*u+h*v+1)]
+}
+function locate(p,old,w,h,last){
+ let best=0,found
+ for(let i=0;i<p.length;i+=4){
+ const r=p[i],g=p[i+1],b=p[i+2]
+ if(g<130||r<110||Math.min(r,g)-b<45||Math.abs(g-r)>85)continue
+ const motion=Math.abs(g-old[i+1])+Math.abs(r-old[i])+Math.abs(b-old[i+2])
+ if(motion<75)continue
+ const u=(i/4%w+.5)/w,v=(Math.floor(i/4/w)+.5)/h
+ const score=(Math.min(r,g)-b)*Math.min(300,motion)/(1+(last?7*Math.hypot(u-last[1],v-last[2]):0))
+ if(score>best){best=score;found=[u,v]}
+ }
+ return found
+}
+async function sounds(file){
+ const buf=await new OfflineAudioContext(1,1,22050).decodeAudioData(await file.arrayBuffer())
+ const a=buf.getChannelData(0),out=[]
+ let avg=.001
+ for(let i=1;i<a.length-220;i+=220){
+ let energy=0
+ for(let j=i;j<i+220;j++)energy+=Math.abs(a[j]-a[j-1])
+ energy/=220
+ const t=i/buf.sampleRate
+ if(energy>Math.max(.002,avg*4)&&(!out.length||t-out.at(-1)[0]>.18))out.push([+t.toFixed(3),'peak',.04])
+ avg=.9*avg+.1*energy
+ }
+ return out
+}
+$('scan').onclick=async()=>{
+ if(corners.length!==4)return hint('Choose a video and mark the court first.')
+ const H=+$('height').value,D=11.885+(+$('depth').value)
+ if(H<.5||D<12.885)return hint('Check camera measurements.')
+ const file=$('file').files[0],dur=video.duration
+ if(!Number.isFinite(dur)||dur>60||file.size>150e6)return hint('Trim the clip to 60 seconds and 150 MB or less.')
+ const src=document.createElement('video')
+ src.muted=true;src.playsInline=true
+ video.pause()
+ $('scan').disabled=$('mark').disabled=$('file').disabled=true
+ try{
+ const map=groundMap()
+ const audio=sounds(file).catch(()=>null)
+ const waitFor=name=>new Promise((resolve,reject)=>{
+ const timer=setTimeout(()=>reject(Error('Video decoding timed out. Try H.264 MP4.')),10000)
+ src['on'+name]=()=>{clearTimeout(timer);resolve()}
+ src.onerror=()=>{clearTimeout(timer);reject(Error('Unsupported video.'))}
+ })
+ const ready=waitFor('loadeddata');src.src=video.src;await ready
+ const c=document.createElement('canvas'),w=c.width=Math.min(960,src.videoWidth),h=c.height=Math.round(w*src.videoHeight/src.videoWidth)
+ const ctx=c.getContext('2d',{willReadFrequently:true}),raw=[]
+ let old
+ for(let n=0;n/20<dur;n++){
+ const t=n/20
+ if(n){const seeked=waitFor('seeked');src.currentTime=t;await seeked}
+ ctx.drawImage(src,0,0,w,h)
+ const p=ctx.getImageData(0,0,w,h).data,last=raw.at(-1)
+ const uv=old&&locate(p,old,w,h,last&&t-last[0]<.2?last:null)
+ if(uv)raw.push([t,...uv])
+ old=p
+ if(n%5===0)hint('Scanning '+Math.floor(t/dur*100)+'%')
+ }
+ // A local downward-to-upward reversal in image space suggests a bounce.
+ const bounce=[]
+ raw.forEach(([t,u,v],i)=>{
+ const a=raw[i-1],b=raw[i+1]
+ if(a&&b&&b[0]-a[0]<.16&&v>a[2]+.004&&v>b[2]+.004&&(!bounce.length||t-bounce.at(-1)>.35))bounce.push(t)
+ })
+ const track=[]
+ for(const [t,u,v] of raw){
+ const dt=bounce.reduce((min,s)=>Math.min(min,Math.abs(s-t)),.5)
+ // Approximate vertical speed 4.9 m/s at bounce, capped at the apex.
+ const z=4.9*dt*(1-dt)
+ const [gx,gy]=map(u,v),x=gx*(1-z/H),y=(gy+D)*(1-z/H)-D
+ if(Math.abs(x)<12&&Math.abs(y)<22)track.push([t,u,v,x,y,z].map(n=>+n.toFixed(5)))
+ }
+ const events=await audio
+ $('data').value=JSON.stringify({points:track,events:events||[],chapters:[]})
+ applyData();video.currentTime=0
+ hint(track.length+' candidate positions. '+(events?events.length+' audio peaks. ':'No decodable audio. ')+(track.length?'Check the yellow trail. Height is modelled, not measured.':'No usable ball track. Try a clearer clip or Astra import.'))
+ }catch(e){hint(e.message)}
+ finally{src.removeAttribute('src');src.load();$('scan').disabled=$('mark').disabled=$('file').disabled=false}
+}
+$('save').onclick=()=>{
+ if(!$('data').value)return hint('Analyse a clip first.')
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([$('data').value],{type:'application/json'}))
+ a.download='rally.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
 timeline([],[]);draw()
 </script>
 </html>
