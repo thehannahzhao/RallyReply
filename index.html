@@ -5,6 +5,7 @@
 <title>RallyReply · Index AI</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b1011;color:#f4f6f3;font:15px/1.5 system-ui}main{max-width:1280px;margin:auto;padding:3vw}header,.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #344040;padding-bottom:20px}strong{font-size:21px;letter-spacing:-1px}em{color:#dfff65;font-style:normal}small{letter-spacing:2px;color:#b6c0bb}h1{font-size:clamp(26px,4vw,48px);letter-spacing:-.045em;margin:28px 0 0}p,summary{color:#a8b6b5}p{margin:6px 0 20px}button,label,select{font:inherit;color:inherit;border:1px solid #415051;border-radius:24px;background:#192223;padding:8px 15px;cursor:pointer}button:hover,label:hover{border-color:#dfff65}label:first-child,#play{background:#dbff68;color:#101b15}section{display:grid;grid-template-columns:2.03fr 1fr;gap:10px}figure{margin:0;position:relative;border-radius:12px;overflow:hidden;background:#142d34;aspect-ratio:16/9}figure:first-child{grid-row:span 2;background:#111a1c}canvas,video{width:100%;height:100%;position:absolute;inset:0}video{object-fit:contain}figcaption,aside{position:absolute;top:10px;left:10px;background:#081113cd;padding:5px 12px;border-radius:18px;pointer-events:none}aside{top:auto;bottom:8px;left:auto;right:8px;padding:0;pointer-events:auto}aside button{padding:4px 10px}#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:radial-gradient(ellipse at center,#203539,transparent);pointer-events:none}#seek{flex:1;min-width:90px;accent-color:#dcff64}.bar{margin:16px 0}time{font-variant-numeric:tabular-nums}article,details{border-top:1px solid #364142;padding:16px 0}summary{cursor:pointer}.row{display:grid;grid-template-columns:115px auto;color:#acb6b6;font-size:14px;line-height:28px}.track{position:relative;background:linear-gradient(transparent 48%,#394748 48% 52%,transparent 52%)}.track:after{content:'';position:absolute;left:var(--pos,0%);height:100%;width:1px;background:#fff9;pointer-events:none}.track button{position:absolute;top:9px;padding:0;height:10px;min-width:10px;border:none;transform:translateX(-5px)}textarea{background:#101719;color:white;width:100%;height:140px}input[type=number]{width:72px;padding:8px}#msg{color:#dcff64} @media(max-width:760px){section{grid-template-columns:1fr 1fr}figure:first-child{grid-column:span 2}figcaption{font-size:11px;top:3px;left:3px}button,label{font-size:13px;padding:6px 10px}}
+#side{cursor:grab;touch-action:none}#side:active{cursor:grabbing}#side:focus-visible{outline:3px solid #dcff64;outline-offset:-4px}aside{display:flex} @media(max-width:760px){aside button{padding:2px 6px;font-size:11px}aside{bottom:1px;right:1px}}
 </style>
 <main>
 <header><strong><em>◉</em> RallyReply</strong><small>INDEX AI &nbsp; / &nbsp; TENNIS</small></header>
@@ -13,17 +14,17 @@
 <div class="bar"><label>Choose video<input hidden id="file" type="file" accept="video/*"></label><label>Load analysis<input hidden id="json" type="file" accept=".json"></label><button id="guide">Get Astra prompt</button><span id="msg" role="status"></span></div>
 <section>
 <figure><video playsinline id="v"></video><canvas id="overlay"></canvas><div id="empty"><strong>Choose a rally to begin</strong>Use a short, fixed shot from behind the baseline.</div><figcaption>Original video</figcaption></figure>
-<figure><canvas id="side"></canvas><figcaption>Perspective</figcaption><aside><button id="left" aria-label="Rotate left">↶</button><button id="right" aria-label="Rotate right">↷</button></aside></figure>
+<figure><canvas id="side" tabindex="0" aria-label="Drag or use arrows to orbit. Home resets."></canvas><figcaption>3D · Drag</figcaption><aside><button id="left" aria-label="Rotate left">↶</button><button id="reset">Reset</button><button id="right" aria-label="Rotate right">↷</button></aside></figure>
 <figure><canvas id="topview"></canvas><figcaption>Overhead</figcaption></figure>
 </section>
-<div class="bar"><button id="play">▶ Play</button><input aria-label="Time" type="range" id="seek" value="0" step=".001" max="1"><time id="clock">0.00 / 0.00 s</time><button id="sound">Audio on</button><button id="trail">Ball path on</button></div>
+<div class="bar"><button id="play">▶ Play</button><input aria-label="Time" type="range" id="seek" value="0" step=".001" max="1"><time id="clock">0.00 / 0.00 s</time><button id="sound">Audio on</button><select id="mode" aria-label="Path length"><option value="full">Full path</option><option value="tail">Short trail</option></select><button id="trail">Ball path on</button></div>
 <details id="local" open>
-<summary>Local analysis · US$0 API cost</summary>
-<p>Use a steady, centred camera behind the baseline and a visible yellow ball. Pause on a clear frame and mark the four doubles corners. The estimated height assumes a fixed bounce speed. Audio peaks are unclassified.</p>
-<div class="bar"><button id="mark">Mark court</button><button id="scan">Analyse locally</button><button id="save">Save JSON</button></div>
+<summary>Manual tracing and optional local analysis · US$0 API cost</summary>
+<p>Use a steady, centred camera behind the baseline and a visible yellow ball. Pause on a clear frame and mark the four doubles corners. For manual tracing choose Trace ball, set ball height (0 at a bounce) and click the ball every 0.1 s. Finish tracing to replay. The optional scanner assumes a fixed bounce speed. Audio peaks are unclassified.</p>
+<div class="bar"><button id="mark">Mark court</button><button id="trace">Trace ball</button> Height of ball (m) <input id="altitude" type="number" min="0" step=".1" value="1"><button id="undo">Undo point</button><button id="save">Save JSON</button></div>
 Camera height (m) <input id="height" type="number" min="0.5" value="3" step=".1"> Behind baseline (m) <input id="depth" type="number" min="1" value="5">
 <p id="progress" role="status"></p>
-</details>
+<details><summary>Optional automatic scan</summary><button id="scan">Analyse locally</button> Replaces current track.</details></details>
 <article><b>Audio timeline</b> &nbsp; Select a mark to replay a sound.<div id="rows"></div><div class="bar" id="jump"></div></article>
 <details id="edit"><summary>Analyse your clip or correct the tracking data</summary>
 <p>Attach the same video to a video-capable Astra chat and paste this prompt. Save its response as JSON or paste it below. The player runs locally. Sending footage to Astra is a separate upload.</p>
@@ -44,7 +45,7 @@ $('file').onchange=e=>{
  const f=e.target.files[0]
  if(!f)return
  URL.revokeObjectURL(video.src)
- corners=[];marking=false;hint('');video.src=URL.createObjectURL(f)
+ traceMode(false);historyStack=[];metadata={events:[],chapters:[]};corners=[];marking=false;hint('');video.src=URL.createObjectURL(f)
  points=[]; stopAt=Infinity; $('data').value=''; $('json').value=''
  timeline([],[]);message('Loading…')
 }
@@ -75,7 +76,7 @@ function applyData(){
  !valid(chapters,r=>typeof r[1]==='string'))throw Error()
  p.sort((a,b)=>a[0]-b[0])
  if(p.some((r,i)=>i&&r[0]===p[i-1][0]))throw Error()
- points=p;timeline(events,chapters);draw()
+ traceMode(false);historyStack=[];metadata={events,chapters};points=p;timeline(events,chapters);draw()
  message(p.length+' positions · '+events.length+' sounds')
  $('edit').open=false
  }catch{message('Check JSON format, timestamps and coordinates');$('edit').open=true}
@@ -122,32 +123,77 @@ function line(c,pts,color,w,fill){
 function dot(c,p,r,color){
  c.fillStyle=color;c.beginPath();c.arc(...p,r,0,Math.PI*2);c.fill()
 }
+const sideView=$('side')
+let drag=null, pitch=.48
+function orbit(a,p){
+ angle=a
+ pitch=Math.max(.13,Math.min(1.44,p))
+ court('side',video.currentTime)
+}
+sideView.onpointerdown=e=>{
+ if(drag||e.button!==0)return
+ sideView.setPointerCapture(e.pointerId)
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,a:angle,p:pitch}
+}
+sideView.onpointermove=e=>{
+ if(drag?.id!==e.pointerId)return
+ orbit(drag.a+(e.clientX-drag.x)*Math.PI*2/sideView.clientWidth,
+       drag.p+(e.clientY-drag.y)*1.6/sideView.clientHeight)
+}
+sideView.onlostpointercapture=()=>{drag=null}
+$('reset').onclick=()=>orbit(.58,.48)
+sideView.onkeydown=e=>{
+ const delta={ArrowRight:[.15,0],ArrowLeft:[-.15,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]}
+ if(e.key==='Home')$('reset').click()
+ else if(Object.hasOwn(delta,e.key)){
+ const [a,p]=delta[e.key];orbit(angle+a,pitch+p)
+ }else return
+ e.preventDefault()
+}
 function path(c,project,t){
  if(!show)return
- let prev,segment=[]
+ // Keep discontinuities where observations are missing.
+ let last,ball
+ c.save()
+ c.beginPath()
  for(const p of points){
- if(prev&&p[0]-prev[0]>.35)segment=[]
- if(p[0]>t){
- if(prev&&segment.length){
- const f=(t-prev[0])/(p[0]-prev[0])
- segment.push(project(prev.map((x,i)=>x+f*(p[i]-x))))
+ const connected=last&&p[0]-last[0]<=.350001
+ const xy=project(p)
+ if(connected)c.lineTo(...xy)
+ else c.moveTo(...xy)
+ if(p[0]<=t)ball=t-p[0]<.05?xy:null
+ else if(connected&&last[0]<=t){
+ const f=(t-last[0])/(p[0]-last[0])
+ ball=project(last.map((v,i)=>v+f*(p[i]-v)))
  }
- break
+ last=p
  }
- if(p[0]>=t-.5)segment.push(project(p))
- prev=p
+ if($('mode').value==='full'){
+ c.strokeStyle='#ffff7399';c.lineWidth=5;c.stroke()
  }
- if(!prev||t-prev[0]>.1&&t>points.at(-1)[0])return
- if(!segment.length)return
- line(c,segment,'#ffff73',4)
- dot(c,segment.at(-1),8,'#ffff73')
+ let tail=[]
+ for(const p of points){
+ if(p[0]>t)break
+ if(p[0]<t-.65)continue
+ if(tail.length&&p[0]-tail.at(-1)[0]>.350001)tail=[]
+ tail.push(p)
+ }
+ const recent=tail.map(project)
+ if(ball)recent.push(ball)
+ line(c,recent,'#ffff73',6)
+ if(ball){
+ dot(c,ball,13,'#132432bb')
+ dot(c,ball,10,'#ffff73')
+ }
+ c.restore()
 }
+$('mode').onchange=draw
 function court(id,t){
  const c=frame(id),flat=id==='topview',a=flat?0:angle
  const P=(x,y,z=0)=>{
  const u=x*Math.cos(a)-y*Math.sin(a),v=x*Math.sin(a)+y*Math.cos(a)
- const s=flat?22:37/(1+v/53)
- return [600+s*u,flat?338-s*v:290-s*(v*.46+z*.89)]
+ const s=flat?22:Math.min(37,21/Math.sin(pitch))/(1+(v*Math.cos(pitch)-z*Math.sin(pitch))/66)
+ return [600+s*u,flat?338-s*v:288-s*(v*Math.sin(pitch)+z*Math.cos(pitch))]
  }
  const L=(arr,fill,color='#dfeef4')=>line(c,arr.map(p=>P(...p)),color,2,fill)
  const rect=(x,y)=>[[-x,-y],[x,-y],[x,y],[-x,y],[-x,-y]]
@@ -177,21 +223,59 @@ $('sound').onclick=()=>{$('sound').textContent=(video.muted=!video.muted)?'Audio
 $('trail').onclick=()=>{$('trail').textContent=(show=!show)?'Ball path on':'Ball path off';draw()}
 $('left').onclick=()=>{angle-=.35;draw()}
 $('right').onclick=()=>{angle+=.35;draw()}
+let tracing=false,historyStack=[],metadata={events:[],chapters:[]}
+function traceMode(on){
+ tracing=on
+ $('trace').textContent=on?'Finish tracing':'Trace ball'
+ $('overlay').style.cursor=on?'crosshair':'default'
+ if(on){video.pause();$('overlay').scrollIntoView({block:'center'})}
+}
+$('trace').onclick=()=>{
+ if(corners.length!==4)return hint('Mark the court first.')
+ traceMode(!tracing)
+ message(tracing?'Click the ball in the video. Each click advances 0.1 s.':'Tracing finished')
+}
+function writeTrack(){
+ $('data').value=JSON.stringify({...metadata,points})
+ message(points.length+' positions · '+video.currentTime.toFixed(2)+' s')
+ show=true;$('trail').textContent='Ball path on';draw()
+}
+function addPoint(u,v){
+ video.pause()
+ const z=+$('altitude').value,H=+$('height').value,D=11.885+(+$('depth').value)
+ if(z<0||z>=H||H<.5||D<12.885)return message('Check measurements. Ball height must be below camera height.')
+ let ground
+ try{ground=groundMap()(u,v)}catch(e){return message(e.message)}
+ const x=ground[0]*(1-z/H),y=(ground[1]+D)*(1-z/H)-D
+ if(!Number.isFinite(x+y)||Math.abs(y)>35||Math.abs(x)>20)return message('Point outside range. Check corners and height.')
+ const t=+video.currentTime.toFixed(4)
+ historyStack.push([points,t])
+ points=points.filter(p=>Math.abs(p[0]-t)>.001)
+ points.push([t,u,v,x,y,z]);points.sort((a,b)=>a[0]-b[0])
+ writeTrack()
+ video.currentTime=Math.min(t+.1,video.duration)
+}
+$('undo').onclick=()=>{
+ if(!historyStack.length)return
+ const [prior,t]=historyStack.pop()
+ video.pause();points=prior;video.currentTime=t;writeTrack()
+}
 // Calibration maps normalised pixels onto the court plane via a homography.
 let corners=[], marking=false
 const hint=s=>{$('progress').textContent=s;if(marking)message(s)}
 const labels=['far left','far right','near right','near left']
 $('mark').onclick=()=>{
  if(!video.videoWidth)return hint('Choose a video first.')
- video.pause();$('overlay').scrollIntoView({block:'center'});corners=[];marking=true;draw();hint('Click far left doubles corner in the original video.')
+ traceMode(false);video.pause();$('overlay').scrollIntoView({block:'center'});corners=[];marking=true;draw();hint('Click far left doubles corner in the original video.')
 }
 $('overlay').onclick=e=>{
- if(!marking)return
  const r=e.target.getBoundingClientRect()
+ if(tracing&&!video.seeking)return addPoint(e.offsetX/r.width,e.offsetY/r.height)
+ if(!marking)return
  corners.push([e.offsetX/r.width,e.offsetY/r.height])
- marking=corners.length<4;if(!marking)message('Court marked · Analyse locally below')
+ marking=corners.length<4;if(!marking)message('Court marked · Choose Trace ball below')
  draw()
- hint(marking?'Click '+labels[corners.length]+' doubles corner.':'Court marked. Check camera measurements and select Analyse locally.')
+ hint(marking?'Click '+labels[corners.length]+' doubles corner.':'Check camera measurements, then choose Trace ball.')
 }
 function groundMap(){
  const rows=[]
