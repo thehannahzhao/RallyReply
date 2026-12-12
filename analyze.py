@@ -2,6 +2,48 @@
 import hashlib, json, math, os, sys, time
 from pathlib import Path
 import requests
+import argparse, getpass, warnings
+
+DEMO = "https://videos.ctfassets.net/kftzwdyauwt9/312LUZ1caZyRTyJTJAsF7e/8901d99ea8142d18e8d62a562f0f1c2e/audio-video-perception-tennis-rally.mp4"
+
+def api_key():
+    key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not key:
+        print("Create a key at https://platform.openai.com/api-keys")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            try:
+                key = getpass.getpass("Paste OpenAI API key (hidden) and press Enter: ").strip()
+            except (getpass.GetPassWarning, EOFError):
+                sys.exit("Run in an interactive terminal or set OPENAI_API_KEY.")
+    if not key:
+        sys.exit("No key provided. No video uploaded.")
+    return key
+
+def check_response(response):
+    if response.ok:
+        return
+    reason = {401:"Check your API key and any existing OPENAI_API_KEY.",
+              403:"Check project permissions and model access.",
+              404:"Check model availability and API endpoint.",
+              429:"Check API billing, quota and rate limits."}
+    try:
+        code = response.json()["error"]["code"]
+    except (ValueError,KeyError,TypeError):
+        code = None
+    sys.exit(f"OpenAI HTTP {response.status_code} ({code}). " +
+             reason.get(response.status_code,"Check the video format and API request."))
+
+def demo_clip():
+    path = Path("openai-tennis.mp4")
+    if not path.exists():
+        result = requests.get(DEMO, timeout=90)
+        result.raise_for_status()
+        if result.content[4:8] != b"ftyp":
+            sys.exit("The sample download was not an MP4.")
+        path.write_bytes(result.content)
+    return path.resolve()
+
 
 API = "https://api.openai.com/v1/"
 PROMPT = """Reconstruct this single fixed-camera tennis rally. Use video_read for both
@@ -71,12 +113,13 @@ def main(path):
         if saved['digest'] != digest:
             sys.exit('Use a separate working directory for each clip.')
         return render(saved['response'],digest)
-    headers = {'Authorization':'Bearer '+os.environ['OPENAI_API_KEY']}
+    print(f"Paid analysis will send {path.name} to OpenAI.")
+    headers = {'Authorization':'Bearer '+api_key()}
     start = time.monotonic()
     with path.open('rb') as f:
         upload = requests.post(API+'files',headers=headers,data={'purpose':'user_data'},
             files={'file':('rally.mp4',f,'video/mp4')},timeout=180)
-    upload.raise_for_status()
+    check_response(upload)
     fid = upload.json()['id']
     print('Uploaded',fid,flush=True)
     try:
@@ -86,8 +129,7 @@ def main(path):
             'input':[{'role':'user','content':[
                 {'type':'input_video_reference','execution':'server','file_id':fid},
                 {'type':'input_text','text':PROMPT}]}]})
-        if not res.ok:
-            sys.exit(res.text[:800])
+        check_response(res)
         response = res.json()
         receipt.write_text(json.dumps(dict(response=response,digest=digest,
             seconds=time.monotonic()-start),indent=2),encoding='utf8')
@@ -100,4 +142,22 @@ def main(path):
             print('Check file deletion in OpenAI dashboard:',fid)
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description="Paid Astra tennis analysis")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--demo", action="store_true", help="Use OpenAI's sample rally")
+    group.add_argument("video", nargs="?", type=Path)
+    args = parser.parse_args()
+    try:
+        path = demo_clip() if args.demo else args.video.resolve()
+        if not path.is_file():
+            parser.error(f"Missing video: {path}")
+        folder = Path("runs") / hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+        folder.mkdir(parents=True,exist_ok=True)
+        print("Results folder:", folder.resolve())
+        os.chdir(folder)
+        main(path)
+        print("Open",Path("replay.html").resolve(),"and select",path)
+    except requests.RequestException as exc:
+        sys.exit(f"Network or download failure ({type(exc).__name__}). Check connectivity and billing before retrying.")
+    except (ValueError,KeyError,TypeError) as exc:
+        sys.exit(f"Could not process response ({type(exc).__name__}). Inspect receipt.json if present.")

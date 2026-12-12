@@ -1,3 +1,4 @@
+from contextlib import chdir
 import unittest, tempfile, os
 from analyze import cost, validate, render, json, Path
 
@@ -28,3 +29,39 @@ class Tests(unittest.TestCase):
         sample['sounds']=[[1,.5,'hit']]
         with self.assertRaises(ValueError):
             validate(sample)
+
+    def test_key(self):
+        from unittest.mock import patch
+        from analyze import api_key
+        with patch.dict(os.environ, OPENAI_API_KEY=''), patch('getpass.getpass',return_value=' local ') as prompt:
+            self.assertEqual(api_key(),'local')
+            prompt.return_value=''
+            with self.assertRaises(SystemExit):
+                api_key()
+        with patch.dict(os.environ,OPENAI_API_KEY='configured'):
+            self.assertEqual(api_key(),'configured')
+
+    def test_invalid_key(self):
+        from unittest.mock import Mock
+        from analyze import check_response
+        response=Mock(ok=False,status_code=401)
+        response.json.return_value={'error':{'code':'invalid_api_key'}}
+        with self.assertRaisesRegex(SystemExit,'401'):
+            check_response(response)
+
+    def test_paid_flow_and_cache_with_mock_api(self):
+        from unittest.mock import patch, Mock
+        from analyze import main
+        clip=Path('sample.mp4')
+        result=dict(status='completed',usage=dict(input_tokens=20,output_tokens=30),
+            output=[dict(content=[dict(type='output_text',text=json.dumps(
+                dict(points=[[0,.2,.2,0,1,1,'hit'],[.1,.3,.3,0,0,2,'net']])))])])
+        with tempfile.TemporaryDirectory() as folder, chdir(folder), patch('analyze.requests') as http, patch('getpass.getpass',return_value='test-only') as prompt, patch.dict(os.environ,OPENAI_API_KEY=''):
+            clip.write_bytes(b'test')
+            http.post.side_effect=[Mock(json=lambda:dict(id='file-test')),Mock(json=lambda:result)]
+            main(clip)
+            main(clip)
+            prompt.assert_called_once()
+            self.assertEqual(http.post.call_count,2)
+            http.delete.assert_called_once()
+            self.assertTrue(Path('replay.html').exists())

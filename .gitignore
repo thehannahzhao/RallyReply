@@ -6,3 +6,4 @@
 replay.html
 .venv/
 __pycache__/
+runs/

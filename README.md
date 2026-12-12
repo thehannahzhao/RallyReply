@@ -58,13 +58,18 @@ Local playback has zero API spend. A ChatGPT plan may cost money. For an API exp
 
 ## Astra API
 
-1. Install Python 3.11+ and download or clone this repository. Open a terminal inside the folder containing analyze.py. Use python3 on Mac or py on Windows if needed.
-2. Run `python -m pip install requests` then `python -m unittest`.
-3. Copy one short, fixed, landscape H.264 MP4 with clear audio to this folder as hannah.mp4. Keep court lines visible. Only use footage you have permission to upload. The recording goes to OpenAI. The script requests file deletion afterward and sets store=false. Storage policies may still apply.
-4. Use an API account with GPT-6.3 Astra video access and billing. Set OPENAI_API_KEY in the same shell. In bash use `read -rs -p "Key: " OPENAI_API_KEY; export OPENAI_API_KEY`. In PowerShell 7 use `$env:OPENAI_API_KEY = Read-Host -MaskInput "Key"`. Never commit keys.
-5. Run `python analyze.py hannah.mp4`. This can incur charges. Keep the terminal open. If interrupted after upload, check Files in your OpenAI dashboard. A timeout can still incur costs.
-6. Open replay.html in Chrome and select that same MP4. Press play. Click event buttons to seek. Compare hits to the soundtrack and bounces to court contact. If local file playback is restricted, serve only replay.html from a separate folder with python -m http.server 8000 --bind 127.0.0.1 and visit http://127.0.0.1:8000/replay.html.
-7. receipt.json contains the raw response, usage and elapsed seconds. Keep it private. Repeating the command in this directory with the same clip reuses the receipt. For another clip run the script from another working directory using its full path. Invalid JSON or missing estimates may require inspecting the receipt. Moving it aside and rerunning incurs another request.
+Use Python 3.11+ in the cloned repository. The browser alone cannot start API analysis. Get a [project key](https://platform.openai.com/api-keys) with billing and Astra access. This workflow sends the clip to OpenAI and can incur charges. Only use authorized footage.
+
+```sh
+python -m pip install requests
+python analyze.py --demo
+```
+
+The demo downloads [OpenAI’s original sample](https://developers.openai.com/api/docs/guides/tools-video-understanding) as openai-tennis.mp4. For your own clip run `python analyze.py hannah.mp4`. Use python3 on Mac or py on Windows if needed.
+
+Paste your key in the hidden terminal prompt and press Enter. Nothing appears as you paste. The script uses OPENAI_API_KEY automatically if set. Never share or commit keys. The script requests file deletion after processing. Check the OpenAI dashboard if interrupted.
+
+Open replay.html in the printed runs folder and select the same MP4. Alternatively open index.html and load that MP4 and rally.json. Each clip has its own folder. Repeat runs reuse receipt.json without another upload. Older receipts in the repository root are not detected automatically. For those, open your existing replay directly to avoid another charge.
 
 ### Verification and cost
 Synthetic tests cover rate arithmetic, invalid timestamps and HTML escaping. Live API and real footage accuracy remain unverified. Check notes, compare visible bounces and hits manually, count misses and log review time. The center strap reference subtracts 0.914 m from ball center height and ignores net curvature and ball radius. Never use for line calls.

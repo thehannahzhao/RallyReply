@@ -11,6 +11,8 @@
 <header><strong><em>◉</em> RallyReply</strong><small>INDEX AI &nbsp; / &nbsp; TENNIS</small></header>
 <h1>Reconstructing a tennis rally</h1>
 <p id="status">One camera · Three synchronised views · Estimated 3D trajectory</p>
+<details><summary>Run Astra AI · API key required</summary>
+<p>This page plays local files. Choosing a video here does not contact OpenAI. In the cloned repo terminal, run <code>python -m pip install requests</code> then <code>python analyze.py --demo</code> or <code>python analyze.py hannah.mp4</code>. Paid analysis uploads the clip. Paste your key only at the hidden terminal prompt. Choose the same video here and load rally.json from the printed results folder.</p></details>
 <div class="bar"><label>Choose video<input hidden id="file" type="file" accept="video/*"></label><label>Load analysis<input hidden id="json" type="file" accept=".json"></label><button id="guide">Get Astra prompt</button><span id="msg" role="status"></span></div>
 <section>
 <figure><video playsinline id="v"></video><canvas id="overlay"></canvas><div id="empty"><strong>Choose a rally to begin</strong>Use a short, fixed shot from behind the baseline.</div><figcaption>Original video</figcaption></figure>
